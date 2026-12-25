@@ -17,10 +17,50 @@ function secrets_get_() {
   secrets_ = { pins: pins };
   return secrets_;
 }
-function whoOf_(pin) {
+
+/**
+ * 누구인지 알아보기. 열쇠는 두 가지:
+ *  - 비밀번호 네 자리 (처음 들어올 때 한 번)
+ *  - 출입증 't.…' (login이 내주는 긴 값. 폰에는 비밀번호 대신 이것만 저장)
+ * 비밀번호를 여러 번 틀리면 잠시 비밀번호 입장을 막음. 출입증을 가진 폰은 그동안에도 그대로 쓸 수 있음.
+ */
+const FAIL_LIMIT = 20;              // 6시간 동안 틀려도 되는 횟수 (모두 합쳐서)
+const memoWho_ = {};
+function whoOf_(key) {
+  const k = String(key || '');
+  if (!k) return '';
+  if (!Object.prototype.hasOwnProperty.call(memoWho_, k)) memoWho_[k] = lookupWho_(k);
+  return memoWho_[k];
+}
+function lookupWho_(k) {
   const pins = secrets_get_().pins;
-  const k = String(pin || '');
-  return k && Object.prototype.hasOwnProperty.call(pins, k) ? String(pins[k]) : '';
+  if (k.indexOf('t.') === 0) {
+    const hit = Object.keys(pins).filter(p => tokenFor_(p, String(pins[p])) === k)[0];
+    return hit === undefined ? '' : String(pins[hit]);
+  }
+  const cache = CacheService.getScriptCache();
+  const slot = 'fail:' + Math.floor(Date.now() / 21600000);
+  const fails = Number(cache.get(slot) || 0);
+  if (fails >= FAIL_LIMIT) throw new Error('비밀번호가 여러 번 틀려서 잠깐 잠갔어요. 몇 시간 뒤에 다시 해 주세요.');
+  if (Object.prototype.hasOwnProperty.call(pins, k)) return String(pins[k]);
+  cache.put(slot, String(fails + 1), 21600);
+  return '';
+}
+/** 비밀번호를 바꾸면 그 사람의 출입증도 저절로 못 쓰게 됨 */
+function tokenFor_(pin, name) {
+  const props = PropertiesService.getScriptProperties();
+  let secret = secrets_.token || props.getProperty('TOKEN_SECRET');
+  if (!secret) { secret = Utilities.getUuid() + Utilities.getUuid(); props.setProperty('TOKEN_SECRET', secret); }
+  secrets_.token = secret;
+  const sig = Utilities.computeHmacSha256Signature(name + '|' + pin, secret, Utilities.Charset.UTF_8);
+  return 't.' + Utilities.base64EncodeWebSafe(sig).replace(/=+$/, '');
+}
+/** 들어오기: 맞으면 이름과 출입증 */
+function login(key) {
+  const who = whoOf_(key);
+  if (!who) return { ok: false };
+  if (String(key).indexOf('t.') === 0) return { ok: true, who: who, token: String(key) };
+  return { ok: true, who: who, token: tokenFor_(String(key), who) };
 }
 
 // 일기가 저장될 구글 시트의 ID (시트 주소의 /d/ 와 /edit 사이)
@@ -32,6 +72,7 @@ const HEADERS = ['id', '날짜', '날씨', '기분', '내용', '처음 쓴 시�
 const MOM_RECENT = 14;              // 엄마 화면에 보여줄 최근 일기 수
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 const MAX_PHOTO_BYTES = 6 * 1024 * 1024;
+const MAX_REPLY_AUDIO_BYTES = 6 * 1024 * 1024;
 const SOCIAL_SHEET = '반응';
 const SOCIAL_HEADERS = ['시각', '일기id', '누가', '종류', '내용'];
 const SONS = ['동탁', '동학'];
@@ -44,11 +85,11 @@ function doGet(e) {
 
 /** 외부에 올린 화면(웹에서 바로 녹음)이 부르는 저장 창구 */
 const API_FNS = { getRecent: getRecent, getAllForFamily: getAllForFamily, saveEntry: saveEntry, deleteEntry: deleteEntry,
-                  getAudio: getAudio, getPhoto: getPhoto,
-                  markRead: markRead, react: react, reply: reply,
+                  login: login, getAudio: getAudio, getPhoto: getPhoto, getReplyAudio: getReplyAudio,
+                  markRead: markRead, markHeard: markHeard, react: react, reply: reply, deleteReply: deleteReply,
                   ask: ask, getQuestions: getQuestions, dismissQuestion: dismissQuestion };
 // 함수 안에서 비밀번호로 누구인지 직접 확인하는 것들
-const FAMILY_FNS = ['getAllForFamily', 'markRead', 'react', 'reply', 'ask', 'getQuestions'];
+const FAMILY_FNS = ['login', 'getAllForFamily', 'markRead', 'markHeard', 'react', 'reply', 'deleteReply', 'getReplyAudio', 'ask', 'getQuestions'];
 function doPost(e) {
   let out;
   try {
@@ -100,8 +141,8 @@ function folder_() {
   return f;
 }
 
-/** 시트가 수식으로 읽지 않게 */
-function plain_(t) { return /^[=+\-@]/.test(t) ? "'" + t : t; }
+/** 시트가 글을 수식·날짜·숫자로 바꾸지 않게 ("11/8", "3-4" 같은 글도 쓴 그대로) */
+function plain_(t) { return t ? "'" + t : t; }
 
 function now_() {
   return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm');
@@ -117,7 +158,7 @@ function readAll_() {
     .filter(r => r[0] && (r[4] || r[7] || r[8]))
     .map(r => ({ id: r[0], date: r[1], weather: r[2], mood: r[3], text: r[4],
                  createdAt: r[5], editedAt: r[6], hasAudio: !!r[7], hasPhoto: !!r[8] }))
-    .map(e => Object.assign(e, social.byId[e.id] || { reads: {}, reacts: {}, replies: [] },
+    .map(e => Object.assign(e, social.byId[e.id] || { reads: {}, heard: {}, reacts: {}, replies: [] },
                             social.answerOf[e.id] ? { question: social.answerOf[e.id] } : {}))
     .sort((a, b) => a.date === b.date ? (a.createdAt < b.createdAt ? 1 : -1) : (a.date < b.date ? 1 : -1));
 }
@@ -176,7 +217,10 @@ function trashFile_(fileId) {
   try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e) {}
 }
 
-/** 저장(새 일기) 또는 고치기(id가 있으면) */
+/**
+ * 저장(새 일기) 또는 고치기.
+ * 새 일기도 화면이 id를 미리 정해서 보냄(isNew) → 저장은 됐는데 답이 끊겨서 다시 보내도 두 번 저장되지 않음
+ */
 function saveEntry(entry) {
   entry = entry || {};
   const text = String(entry.text || '').trim();
@@ -187,6 +231,7 @@ function saveEntry(entry) {
   const mood = String(entry.mood || '').slice(0, 10);
   const hasNewAudio = !!(entry.audio && entry.audio.data);
   const hasNewPhoto = !!(entry.photo && entry.photo.data);
+  const id = /^[0-9a-f]{8}$/.test(String(entry.id || '')) ? String(entry.id) : Utilities.getUuid().replace(/-/g, '').slice(0, 8);
   const answer = /^q-[0-9a-f]{6,12}$/.test(String(entry.answer || '')) ? String(entry.answer) : '';
 
   const lock = LockService.getScriptLock();
@@ -200,18 +245,19 @@ function saveEntry(entry) {
         let photoId = sh.getRange(row, 9).getDisplayValue();
         if (!text && !(hasNewAudio || (fileId && !entry.removeAudio)) && !(hasNewPhoto || (photoId && !entry.removePhoto)))
           throw new Error('글·목소리·사진 중 하나는 있어야 해요');
-        if (hasNewAudio || entry.removeAudio) { trashFile_(fileId); fileId = ''; }
-        if (hasNewAudio) fileId = saveAudio_(entry.audio, date, entry.id);
-        if (hasNewPhoto || entry.removePhoto) { trashFile_(photoId); photoId = ''; }
-        if (hasNewPhoto) photoId = savePhoto_(entry.photo, date, entry.id);
+        // 새 파일을 먼저 저장하고, 시트까지 고친 다음에 옛 파일을 휴지통으로 (중간에 실패해도 옛 목소리·사진이 남게)
+        const oldFile = fileId, oldPhoto = photoId;
+        if (hasNewAudio) fileId = saveAudio_(entry.audio, date, entry.id); else if (entry.removeAudio) fileId = '';
+        if (hasNewPhoto) photoId = savePhoto_(entry.photo, date, entry.id); else if (entry.removePhoto) photoId = '';
         sh.getRange(row, 2, 1, 4).setValues([[date, weather, mood, plain_(text)]]);
-        sh.getRange(row, 7, 1, 3).setValues([[now_(), fileId, photoId]]);
+        sh.getRange(row, 7, 1, 3).setValues([[entry.isNew ? '' : now_(), fileId, photoId]]);
+        if (oldFile !== fileId) trashFile_(oldFile);
+        if (oldPhoto !== photoId) trashFile_(oldPhoto);
         if (answer) linkAnswer_(answer, entry.id);
         return { id: entry.id };
       }
     }
     if (!text && !hasNewAudio && !hasNewPhoto) throw new Error('글·목소리·사진 중 하나는 있어야 해요');
-    const id = Utilities.getUuid().replace(/-/g, '').slice(0, 8);
     const fileId = hasNewAudio ? saveAudio_(entry.audio, date, id) : '';
     const photoId = hasNewPhoto ? savePhoto_(entry.photo, date, id) : '';
     sh.appendRow([id, date, weather, mood, plain_(text), now_(), '', fileId, photoId]);
@@ -277,10 +323,12 @@ function readSocial_() {
     if (!id) return;
     if (kind === 'ask' || kind === 'dismiss') return;
     if (kind === 'answer') { if (asks[id] && val) answerOf[val] = asks[id]; return; }
-    const o = byId[id] || (byId[id] = { reads: {}, reacts: {}, replies: [] });
+    const o = byId[id] || (byId[id] = { reads: {}, heard: {}, reacts: {}, replies: [] });
     if (kind === 'read') o.reads[who] = time;
+    else if (kind === 'heard') o.heard[who] = time;
     else if (kind === 'react') o.reacts[who] = { emoji: val, time: time };
     else if (kind === 'reply') o.replies.push({ who: who, text: val, time: time });
+    else if (kind === 'voice') o.replies.push({ who: who, text: '', time: time, voice: val });
   });
   return { byId: byId, answerOf: answerOf };
 }
@@ -306,6 +354,18 @@ function markRead(pin, who, ids) {
   } finally { lock.releaseLock(); }
 }
 
+/** 아들이 엄마 목소리를 끝까지(거의) 들으면 '들었어요' 표시 */
+function markHeard(pin, who, id) {
+  checkFamily_(pin, who);
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const sh = socialSheet_();
+    if (socialRows_(sh).some(r => r[1] === String(id) && r[2] === who && r[3] === 'heard')) return false;
+    sh.appendRow([now_(), String(id), who, 'heard', '']);
+    return true;
+  } finally { lock.releaseLock(); }
+}
+
 /** 한 번 누르는 반응 (같은 걸 다시 누르면 취소) */
 function react(pin, who, id, emoji) {
   checkFamily_(pin, who);
@@ -326,17 +386,58 @@ function react(pin, who, id, emoji) {
   } finally { lock.releaseLock(); }
 }
 
-/** 짧은 답장 (아들들, 그리고 엄마가 거기에 다시 답할 때) */
-function reply(pin, who, id, text) {
+/** 짧은 답장: 글 또는 목소리 (아들들, 그리고 엄마가 거기에 다시 답할 때) */
+function checkWriter_(pin, who) {
   if (!whoOf_(pin)) throw new Error('비밀번호가 맞지 않아요');
   if (whoOf_(pin) !== String(who) || (SONS.indexOf(String(who)) < 0 && who !== MOM)) throw new Error('누구인지 확인이 안 돼요');
+}
+function reply(pin, who, id, text, audio) {
+  checkWriter_(pin, who);
   text = String(text || '').trim();
-  if (!text) throw new Error('답장이 비어 있어요');
+  const hasAudio = !!(audio && audio.data);
+  if (!text && !hasAudio) throw new Error('답장이 비어 있어요');
   if (text.length > 300) text = text.slice(0, 300);
+  if (hasAudio && String(audio.data).length * 0.75 > MAX_REPLY_AUDIO_BYTES) throw new Error('녹음이 너무 길어요');
   const t = now_();
-  const lock = LockService.getScriptLock(); lock.waitLock(10000);
-  try { socialSheet_().appendRow([t, String(id), who, 'reply', plain_(text)]); } finally { lock.releaseLock(); }
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    if (!findRow_(sheet_(), id)) throw new Error('이미 지워진 일기예요');
+    if (hasAudio) {
+      const fileId = saveAudio_(audio, t.slice(0, 10), String(id) + '_답장_' + who);
+      socialSheet_().appendRow([t, String(id), who, 'voice', fileId]);
+      return { who: who, text: '', time: t, voice: fileId };
+    }
+    socialSheet_().appendRow([t, String(id), who, 'reply', plain_(text)]);
+  } finally { lock.releaseLock(); }
   return { who: who, text: text, time: t };
+}
+
+/** 내가 남긴 답장 지우기 (남의 답장은 못 지움) */
+function deleteReply(pin, who, id, r) {
+  checkWriter_(pin, who);
+  r = r || {};
+  const kind = r.voice ? 'voice' : 'reply', val = String(r.voice || r.text || '');
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const sh = socialSheet_(), rows = socialRows_(sh);
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const x = rows[i];
+      if (x[1] === String(id) && x[2] === who && x[3] === kind && x[0] === String(r.time) && x[4] === val) {
+        if (kind === 'voice') trashFile_(val);
+        sh.deleteRow(i + 2);
+        return true;
+      }
+    }
+    return false;
+  } finally { lock.releaseLock(); }
+}
+
+/** 목소리 답장 듣기 (답장 목록에 있는 파일만) */
+function getReplyAudio(pin, fileId) {
+  if (!whoOf_(pin)) throw new Error('비밀번호가 맞지 않아요');
+  if (!socialRows_(socialSheet_()).some(r => r[3] === 'voice' && r[4] === String(fileId))) throw new Error('녹음을 찾지 못했어요');
+  const blob = DriveApp.getFileById(String(fileId)).getBlob();
+  return { mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
 }
 
 function removeSocial_(id) {
@@ -344,7 +445,10 @@ function removeSocial_(id) {
   const rows = socialRows_(sh);
   // 일기에 달린 것 + 이 일기로 답했던 표시(질문은 다시 '안 답함'으로 돌아감)
   for (let i = rows.length - 1; i >= 0; i--)
-    if (rows[i][1] === String(id) || (rows[i][3] === 'answer' && rows[i][4] === String(id))) sh.deleteRow(i + 2);
+    if (rows[i][1] === String(id) || (rows[i][3] === 'answer' && rows[i][4] === String(id))) {
+      if (rows[i][3] === 'voice') trashFile_(rows[i][4]);
+      sh.deleteRow(i + 2);
+    }
 }
 
 /** 아들이 엄마한테 질문 남기기 */
