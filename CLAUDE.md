@@ -7,8 +7,10 @@
 
 | 위치 | 역할 | 배포 |
 |---|---|---|
-| `index.html` | 화면 전체 (HTML/CSS/JS 한 파일). `manifest.webmanifest`·`icon-*.png`·`apple-touch-icon.png`은 홈 화면 아이콘용 | GitHub Pages: `main` 브랜치에 push하면 https://odh-dev.github.io/mom-diary/ 에 반영 |
+| `index.html` | 화면 전체 (HTML/CSS/JS 한 파일). `manifest.webmanifest`·`icon-*.png`·`apple-touch-icon.png`은 홈 화면 아이콘용. `badge-96.png`은 알림 상태 표시줄용 | GitHub Pages: `main` 브랜치에 push하면 https://odh-dev.github.io/mom-diary/ 에 반영 |
 | `server/Code.js` | Apps Script 서버 (`doPost` API) | clasp로 push한 뒤 배포 |
+| `push/worker.js` | 폰 알림 보내는 곳 (Cloudflare Worker `mom-diary-push`). 일기 내용은 거치지 않음 | Cloudflare에 배포 (아래 '알림 서버') |
+| `sw.js` | 서비스 워커: 끊겼을 때 화면, 폰 알림 받기. **화면 파일 목록이 바뀌면 `CACHE` 버전(v2…)을 올릴 것** | index.html과 같음 |
 | `server/appsscript.json` | Apps Script 설정 (웹앱: 배포자 권한으로 실행, 익명 접근 허용) | 위와 같음 |
 | `server/Index.html` | 예전 Apps Script 안 화면. 지금 `doGet`은 이 파일을 쓰지 않음 | 위와 같음 |
 | `server/.clasp.json` | scriptId (비밀값 아님) | - |
@@ -18,14 +20,24 @@
   `index.html`의 `var API = ...`가 이 주소를 부름. 새 배포를 만들지 말고 항상 이 ID를 업데이트할 것.
 - 데이터: 구글 시트 `SHEET_ID`(Code.js), 탭 `일기` / `반응`. 녹음·사진은 드라이브 폴더 `엄마의 일기장 녹음`.
   - `일기` 열: id, 날짜, 날씨, 기분, 내용, 처음 쓴 시각, 고친 시각, 녹음 파일, 사진 파일
-  - `반응` 종류: `read` · `react` · `reply`(아들, 그리고 엄마의 되답장) · `ask`(아들 질문, 일기id 칸에 `q-…`) · `answer`(질문 → 답한 일기 id) · `dismiss`(엄마가 '다음에')
+  - 글은 항상 앞에 `'`를 붙여 저장(`plain_`) → 시트가 "11/8" 같은 글을 날짜로 바꾸지 않게. 읽을 때는 `'`가 안 보임
+  - `반응` 종류: `read` · `heard`(목소리 들음) · `react` · `reply`(아들, 그리고 엄마의 되답장) · `voice`(목소리 답장, 내용 칸 = 드라이브 파일 id) · `ask`(아들 질문, 일기id 칸에 `q-…`) · `answer`(질문 → 답한 일기 id) · `dismiss`(엄마가 '다음에')
 
 ### API
 화면은 `POST {fn, args, key}`를 보냄 (`Content-Type: text/plain`, CORS 사전 요청을 피하려고).
-`key`는 화면에서 입력한 비밀번호. 응답은 `{ok, result}` 또는 `{ok:false, error}`.
-- 엄마 전용: `getRecent`, `saveEntry`(글·녹음·사진, `answer`로 질문 연결), `deleteEntry`, `dismissQuestion`
-- 가족: `getAllForFamily`, `markRead`, `react`, `reply`(엄마도 가능), `ask`(아들만), `getQuestions` (함수 안에서 PIN 확인)
-- `getAudio`, `getPhoto`: 엄마 또는 가족 PIN
+`key`는 출입증(`t.…`) 또는 비밀번호. 응답은 `{ok, result}` 또는 `{ok:false, error}`.
+- 들어오기: `login(비밀번호)` → `{ok, who, token}`. 화면은 token만 폰에 저장하고 비밀번호는 저장하지 않음. 비밀번호를 바꾸면 그 사람 token은 저절로 무효
+- 비밀번호를 6시간 동안 20번 틀리면 비밀번호 입장이 잠김(token을 가진 폰은 계속 됨). `FAIL_LIMIT`
+- 엄마 전용: `getRecent`(옛 화면용), `saveEntry`(글·녹음·사진, `answer`로 질문 연결), `deleteEntry`, `dismissQuestion`
+- 가족: `getAllForFamily`, `markRead`, `markHeard`, `react`, `reply`(글 또는 목소리), `deleteReply`(내 것만), `getReplyAudio`, `ask`(아들만), `getQuestions`
+- `getAudio`, `getPhoto`: 엄마 또는 가족
+- `saveEntry`는 새 일기도 화면이 id(16진수 8자리)를 정해서 보냄(`isNew:true`). 같은 id로 다시 보내면 덮어쓰므로 두 번 저장되지 않음
+
+### 알림 서버 (push/worker.js)
+- 주소 `https://mom-diary-push.d-smart-erp-fd204f.workers.dev`, KV `mom-diary-push`(바인딩 `STORE`), cron `30 11 * * *`(한국 저녁 8:30, 엄마가 켰을 때만·그날 일기가 없을 때만)
+- 알림 서명 열쇠는 Worker가 처음 한 번 스스로 만들어 KV `vapid`에 둠. **지우면 모든 폰이 알림을 다시 켜야 함**
+- 알림 문장은 `compose()`에 있음. 일기·답장 내용은 넣지 않음(잠금 화면에 보여서)
+- 이곳이 멈춰도 일기장은 정상. 화면은 알림이 안 되면 '카톡으로 알리기'를 띄움
 
 ## 비밀값: 코드·저장소에 절대 적지 않기
 저장소가 **공개**라서, 비밀번호는 Apps Script **스크립트 속성**에만 둔다.
@@ -34,6 +46,7 @@
 | 속성 | 형식 |
 |---|---|
 | `PINS` | JSON `{"비밀번호":"이름", ...}`. 이름은 `엄마`/`동탁`/`동학` |
+| `TOKEN_SECRET` | 출입증을 만드는 값. 코드가 처음에 스스로 만듦. 지우면 모두 비밀번호를 다시 넣어야 함 |
 | `MOM_KEY` | 더 이상 쓰지 않음 (2026-11-13 정리). 지워도 됨 |
 | `FMT`, `FOLDER_ID` | 코드가 직접 관리함. 건드리지 말 것 |
 
@@ -77,7 +90,19 @@ curl -sL -H 'Content-Type: text/plain;charset=utf-8' \
 - 확인할 것: 엄마 PIN으로 `getRecent` 성공, 아들 PIN으로 `getAllForFamily` 성공(`who` 맞는지), 틀린 PIN·빈 key·`constructor` 거절.
 - 일기 내용은 개인적인 것이므로 출력할 때 개수만 볼 것.
 
-## 화면 기능 메모 (2026-11-13 업그레이드)
+## 화면 기능 메모
+### 2026-12-25 업그레이드
+- 폰 알림: 새 일기·답장·반응·질문. 켜기 카드(`renderPush`)와 설정 창(`openSettings`). 아이폰은 홈 화면에 추가한 뒤에만 가능
+- 알려 주기(`tell`): 알림이 모두 가면 짧은 안내만, 못 가면 '카톡으로 알리기'(`nudge`)
+- 저장 전 목소리·사진은 IndexedDB(`mom-diary`/`kv`/`media`)에, 글은 localStorage `draft`에 보관. 못 보낸 일기는 `pending` 표시 → 연결되면 `resend()`
+- 불러온 일기는 localStorage `cache`에 두고 먼저 보여 줌(나가기 하면 지움)
+- 목록은 바뀐 카드만 다시 그림(`render`의 `sig`/`soc`). **통째로 다시 그리면 듣던 목소리와 쓰던 답장이 끊김**
+- 읽음은 화면에 1.2초 이상 보였을 때만(`watchReads`), 목소리를 80% 넘게 들으면 '들었어요'
+- 녹음은 `record()` 하나를 일기와 답장이 같이 씀. 한 번에 하나(`live`)
+- 카톡 안 브라우저면 폰의 기본 브라우저로 넘김(`leaveKakao`)
+- 날마다 바뀌는 질문 `PROMPTS`, 기념일 인사 `dressUp()`
+
+### 그 전부터 있던 것
 - 카톡으로 알리기: 저장·반응·답장·질문 뒤 아래쪽에 뜨는 카드. `navigator.share`(폰 공유 창) → 안 되면 문장+주소를 복사.
 - 질문: 아들 화면 위 "엄마한테 물어보기", 엄마 화면 위 "아들이 물어봤어요" → "일기로 답하기"로 저장하면 연결됨.
 - 사진: 화면에서 긴 쪽 1600px JPEG로 줄여서 올림. 카드에 자동으로 불러옴(동시 2개).
