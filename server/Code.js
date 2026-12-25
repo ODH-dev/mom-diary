@@ -1,12 +1,13 @@
 /**
  * 엄마의 일기장 — 서버 코드 (글 + 목소리)
  * 화면: https://odh-dev.github.io/mom-diary/  (엄마·동탁·동학 모두 같은 링크)
- * 각자 비밀번호를 넣으면 누구인지 알아봐요: 엄마는 쓰기, 아들은 읽기·반응·답장
+ * 이름을 고르고 가족 비밀번호를 넣어요: 엄마는 쓰기, 아들은 읽기·반응·답장
  */
 
 // ▼ 비밀번호와 열쇠는 코드에 적지 않고 "스크립트 속성"에 넣어 둬요 (코드가 공개 저장소에 있어서).
 //   Apps Script 편집기 → 프로젝트 설정(⚙️) → 스크립트 속성
-//   PINS    : {"비밀번호":"이름", ...} 형태의 JSON  (예: {"1234":"엄마","5678":"동탁"})
+//   FAMILY_PIN : 가족이 같이 쓰는 비밀번호 (이름은 화면에서 고름). 있으면 PINS는 쓰지 않음
+//   PINS       : FAMILY_PIN이 없을 때만. {"비밀번호":"이름", ...} 형태의 JSON
 //   속성이 비어 있으면 아무도 들어오지 못해요 (열려 버리지 않게).
 let secrets_ = null;
 function secrets_get_() {
@@ -14,7 +15,11 @@ function secrets_get_() {
   const p = PropertiesService.getScriptProperties();
   let pins = {};
   try { pins = JSON.parse(p.getProperty('PINS') || '{}') || {}; } catch (e) { pins = {}; }
-  secrets_ = { pins: pins };
+  const family = String(p.getProperty('FAMILY_PIN') || '').trim();
+  // [비밀번호, 이름] 목록
+  const list = family ? [MOM].concat(SONS).map(n => [family, n])
+    : Object.keys(pins).map(k => [k, String(pins[k])]);
+  secrets_ = { list: list };
   return secrets_;
 }
 
@@ -26,23 +31,26 @@ function secrets_get_() {
  */
 const FAIL_LIMIT = 20;              // 6시간 동안 틀려도 되는 횟수 (모두 합쳐서)
 const memoWho_ = {};
-function whoOf_(key) {
+function whoOf_(key, name) {
   const k = String(key || '');
   if (!k) return '';
-  if (!Object.prototype.hasOwnProperty.call(memoWho_, k)) memoWho_[k] = lookupWho_(k);
-  return memoWho_[k];
+  const memo = k + '|' + (name || '');
+  if (!Object.prototype.hasOwnProperty.call(memoWho_, memo)) memoWho_[memo] = lookupWho_(k, name);
+  return memoWho_[memo];
 }
-function lookupWho_(k) {
-  const pins = secrets_get_().pins;
+function lookupWho_(k, name) {
+  const list = secrets_get_().list;
   if (k.indexOf('t.') === 0) {
-    const hit = Object.keys(pins).filter(p => tokenFor_(p, String(pins[p])) === k)[0];
-    return hit === undefined ? '' : String(pins[hit]);
+    const hit = list.filter(x => tokenFor_(x[0], x[1]) === k)[0];
+    return hit ? hit[1] : '';
   }
   const cache = CacheService.getScriptCache();
   const slot = 'fail:' + Math.floor(Date.now() / 21600000);
   const fails = Number(cache.get(slot) || 0);
   if (fails >= FAIL_LIMIT) throw new Error('비밀번호가 여러 번 틀려서 잠깐 잠갔어요. 몇 시간 뒤에 다시 해 주세요.');
-  if (Object.prototype.hasOwnProperty.call(pins, k)) return String(pins[k]);
+  const same = list.filter(x => x[0] === k);
+  const hit = name ? same.filter(x => x[1] === name)[0] : (same.length === 1 ? same[0] : null);
+  if (hit) return hit[1];
   cache.put(slot, String(fails + 1), 21600);
   return '';
 }
@@ -56,8 +64,8 @@ function tokenFor_(pin, name) {
   return 't.' + Utilities.base64EncodeWebSafe(sig).replace(/=+$/, '');
 }
 /** 들어오기: 맞으면 이름과 출입증 */
-function login(key) {
-  const who = whoOf_(key);
+function login(key, name) {
+  const who = whoOf_(key, name ? String(name) : '');
   if (!who) return { ok: false };
   if (String(key).indexOf('t.') === 0) return { ok: true, who: who, token: String(key) };
   return { ok: true, who: who, token: tokenFor_(String(key), who) };
