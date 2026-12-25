@@ -21,7 +21,7 @@
 - 데이터: 구글 시트 `SHEET_ID`(Code.js), 탭 `일기` / `반응`. 녹음·사진은 드라이브 폴더 `엄마의 일기장 녹음`.
   - `일기` 열: id, 날짜, 날씨, 기분, 내용, 처음 쓴 시각, 고친 시각, 녹음 파일, 사진 파일
   - 글은 항상 앞에 `'`를 붙여 저장(`plain_`) → 시트가 "11/8" 같은 글을 날짜로 바꾸지 않게. 읽을 때는 `'`가 안 보임
-  - `반응` 종류: `read` · `heard`(목소리 들음) · `react` · `reply`(아들, 그리고 엄마의 되답장) · `voice`(목소리 답장, 내용 칸 = 드라이브 파일 id) · `ask`(아들 질문, 일기id 칸에 `q-…`) · `answer`(질문 → 답한 일기 id) · `dismiss`(엄마가 '다음에')
+  - `반응` 종류: `read` · `heard`(목소리 들음) · `react` · `reply`(아들, 그리고 엄마의 되답장) · `voice`(목소리 답장, 내용 칸 = 드라이브 파일 id) · `hi`(아들의 오늘 안부, 일기id 칸에 `h-날짜`, 하루 한 줄) · `ask`(아들 질문, 일기id 칸에 `q-…`) · `answer`(질문 → 답한 일기 id) · `dismiss`(엄마가 '다음에')
 
 ### API
 화면은 `POST {fn, args, key}`를 보냄 (`Content-Type: text/plain`, CORS 사전 요청을 피하려고).
@@ -29,12 +29,12 @@
 - 들어오기: `login(비밀번호)` → `{ok, who, token}`. 화면은 token만 폰에 저장하고 비밀번호는 저장하지 않음. 비밀번호를 바꾸면 그 사람 token은 저절로 무효
 - 비밀번호를 6시간 동안 20번 틀리면 비밀번호 입장이 잠김(token을 가진 폰은 계속 됨). `FAIL_LIMIT`
 - 엄마 전용: `getRecent`(옛 화면용), `saveEntry`(글·녹음·사진, `answer`로 질문 연결), `deleteEntry`, `dismissQuestion`
-- 가족: `getAllForFamily`, `markRead`, `markHeard`, `react`, `reply`(글 또는 목소리), `deleteReply`(내 것만), `getReplyAudio`, `ask`(아들만), `getQuestions`
+- 가족: `getAllForFamily`, `markRead`, `markHeard`, `react`, `reply`(글 또는 목소리), `deleteReply`(내 것만), `getReplyAudio`, `sayHi`(아들만, `HIS` 문장만), `ask`(아들만), `getQuestions`
 - `getAudio`, `getPhoto`: 엄마 또는 가족
 - `saveEntry`는 새 일기도 화면이 id(16진수 8자리)를 정해서 보냄(`isNew:true`). 같은 id로 다시 보내면 덮어쓰므로 두 번 저장되지 않음
 
 ### 알림 서버 (push/worker.js)
-- 주소 `https://mom-diary-push.d-smart-erp-fd204f.workers.dev`, KV `mom-diary-push`(바인딩 `STORE`), cron `30 11 * * *`(한국 저녁 8:30, 엄마가 켰을 때만·그날 일기가 없을 때만)
+- 주소 `https://mom-diary-push.d-smart-erp-fd204f.workers.dev`, KV `mom-diary-push`(바인딩 `STORE`), cron `30 * * * *`. 엄마가 고른 시각(9·13·18·20시 반)에 오늘의 질문(그날 일기가 없을 때만), 저녁 8시 반에는 20시간 넘게 새 일기를 안 연 아들에게 한 번만
 - 알림 서명 열쇠는 Worker가 처음 한 번 스스로 만들어 KV `vapid`에 둠. **지우면 모든 폰이 알림을 다시 켜야 함**
 - 알림 문장은 `compose()`에 있음. 일기·답장 내용은 넣지 않음(잠금 화면에 보여서)
 - 이곳이 멈춰도 일기장은 정상. 화면은 알림이 안 되면 '카톡으로 알리기'를 띄움
@@ -48,7 +48,7 @@
 | `PINS` | JSON `{"비밀번호":"이름", ...}`. 이름은 `엄마`/`동탁`/`동학` |
 | `TOKEN_SECRET` | 출입증을 만드는 값. 코드가 처음에 스스로 만듦. 지우면 모두 비밀번호를 다시 넣어야 함 |
 | `MOM_KEY` | 더 이상 쓰지 않음 (2026-11-13 정리). 지워도 됨 |
-| `FMT`, `FOLDER_ID` | 코드가 직접 관리함. 건드리지 말 것 |
+| `FMT`, `FOLDER_ID`, `VISITS`(아들이 마지막으로 연 시각) | 코드가 직접 관리함. 건드리지 말 것 |
 
 - 속성이 비어 있거나 JSON이 깨지면 **모든 요청이 거절됨** (열려 버리지 않게 막아 둔 것).
 - 비밀번호를 바꿀 때는 속성만 고치면 되고, 다시 배포할 필요 없음.
@@ -91,6 +91,13 @@ curl -sL -H 'Content-Type: text/plain;charset=utf-8' \
 - 일기 내용은 개인적인 것이므로 출력할 때 개수만 볼 것.
 
 ## 화면 기능 메모
+### 엄마 화면의 원칙 (고칠 때 꼭 지킬 것)
+- 한 번에 하나만: 처음엔 마이크와 기분 얼굴만, 녹음 중엔 녹음만, 보낼 것이 생기면 사진·날씨가 나타남(`syncBar`)
+- **보내기 버튼은 보낼 것이 생기는 순간부터 항상 화면 안에 보여야 함**(`#saveBar`, sticky). 예전엔 녹음 뒤 버튼이 화면 밖에 있었음
+- 다 하면 끝났다고 분명히: 오늘 남겼으면 `#doneBox`(`showDay`)
+- 연속 기록·빠진 날·"며칠째 안 왔어요" 같은 말은 쓰지 않음 (엄마도 아들도 부담스럽지 않게)
+- `PROMPTS`는 index.html과 push/worker.js, `HIS`는 index.html·server/Code.js·push/worker.js가 똑같아야 함
+- 기분만 남긴 날(글·목소리·사진 없음)은 같은 날 나중에 남긴 말과 한 장으로 합쳐짐(같은 id)
 ### 2026-12-25 업그레이드
 - 폰 알림: 새 일기·답장·반응·질문. 켜기 카드(`renderPush`)와 설정 창(`openSettings`). 아이폰은 홈 화면에 추가한 뒤에만 가능
 - 알려 주기(`tell`): 알림이 모두 가면 짧은 안내만, 못 가면 '카톡으로 알리기'(`nudge`)
