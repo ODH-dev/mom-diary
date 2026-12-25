@@ -26,7 +26,7 @@
 ### API
 화면은 `POST {fn, args, key}`를 보냄 (`Content-Type: text/plain`, CORS 사전 요청을 피하려고).
 `key`는 출입증(`t.…`) 또는 비밀번호. 응답은 `{ok, result}` 또는 `{ok:false, error}`.
-- 들어오기: `login(비밀번호)` → `{ok, who, token}`. 화면은 token만 폰에 저장하고 비밀번호는 저장하지 않음. 비밀번호를 바꾸면 그 사람 token은 저절로 무효
+- 들어오기: `login(비밀번호, 이름)` → `{ok, who, token}`. 화면은 token만 폰에 저장하고 비밀번호는 저장하지 않음. 비밀번호를 바꾸면 그 사람 token은 저절로 무효
 - 비밀번호를 6시간 동안 20번 틀리면 비밀번호 입장이 잠김(token을 가진 폰은 계속 됨). `FAIL_LIMIT`
 - 엄마 전용: `getRecent`(옛 화면용), `saveEntry`(글·녹음·사진, `answer`로 질문 연결), `deleteEntry`, `dismissQuestion`
 - 가족: `getAllForFamily`, `markRead`, `markHeard`, `react`, `reply`(글 또는 목소리), `deleteReply`(내 것만), `getReplyAudio`, `sayHi`(아들만, `HIS` 문장만), `ask`(아들만), `getQuestions`
@@ -45,7 +45,8 @@
 
 | 속성 | 형식 |
 |---|---|
-| `PINS` | JSON `{"비밀번호":"이름", ...}`. 이름은 `엄마`/`동탁`/`동학` |
+| `FAMILY_PIN` | 가족이 같이 쓰는 비밀번호. 화면에서 이름을 고른 뒤 입력. 있으면 `PINS`는 쓰지 않음 (2026-12-26) |
+| `PINS` | `FAMILY_PIN`이 없을 때만 쓰는 예전 방식. JSON `{"비밀번호":"이름", ...}`. 이름은 `엄마`/`동탁`/`동학` |
 | `TOKEN_SECRET` | 출입증을 만드는 값. 코드가 처음에 스스로 만듦. 지우면 모두 비밀번호를 다시 넣어야 함 |
 | `MOM_KEY` | 더 이상 쓰지 않음 (2026-11-13 정리). 지워도 됨 |
 | `FMT`, `FOLDER_ID`, `VISITS`(아들이 마지막으로 연 시각) | 코드가 직접 관리함. 건드리지 말 것 |

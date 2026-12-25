@@ -184,6 +184,11 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px soli
 .book.auto .ask-only,.book.auto input,.book.auto .btn,.book.auto .toast{display:none}
 .book-cover .pin-hint{color:var(--ink);opacity:.7}
 .book-cover input{border-bottom-color:var(--stitch)}
+.who-pick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.who-pick button{min-height:64px;font:700 1.3rem var(--f-ui);color:var(--ink);background:var(--paper);border:2px solid var(--stitch);border-radius:16px;cursor:pointer}
+.who-pick button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--page)}
+.book.auto .who-pick{display:none}
+.pin [hidden]{display:none}
 .cover-back{position:absolute;inset:0;border-radius:14px 6px 6px 14px;background:var(--cover-in);
   transform:rotateY(180deg) translateZ(1px);backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .book.opening .book-cover{transform:rotateY(-178deg)}
@@ -515,11 +520,16 @@ textarea:focus,textarea:focus-visible{background-color:transparent;border-color:
     <div class="book-pages" aria-hidden="true"><p>엄마의 하루를 펼치는 중이에요…</p></div>
     <section class="page pin book-cover" aria-label="가족 비밀번호">
       <p class="sec-title ask-only">엄마의 일기장, 펼쳐 볼까요?</p>
-      <p class="pin-hint ask-only">내 비밀번호 네 자리를 넣어 주세요</p>
+      <p class="pin-hint ask-only" id="pinHint">누구세요? 눌러 주세요</p>
       <div class="greet" aria-hidden="true"><p class="sec-title" id="greetTitle">엄마의 일기장</p><p class="pin-hint" id="greetSub">오늘의 일기장을 펼칠게요</p></div>
       <span class="season" id="seasonMark" aria-hidden="true"></span>
-      <input id="pinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" aria-label="비밀번호">
-      <button class="btn" id="pinBtn" type="button">일기장 펼치기</button>
+      <div class="who-pick ask-only" id="whoPick" role="group" aria-label="누구세요">
+        <button type="button" data-who="엄마" aria-pressed="false">엄마</button>
+        <button type="button" data-who="동탁" aria-pressed="false">동탁</button>
+        <button type="button" data-who="동학" aria-pressed="false">동학</button>
+      </div>
+      <input id="pinInput" hidden type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" aria-label="비밀번호" placeholder="····">
+      <button class="btn" id="pinBtn" type="button" hidden>일기장 펼치기</button>
       <div class="toast" id="pinToast" role="status" aria-live="polite"></div>
       <div class="cover-back" aria-hidden="true"></div>
     </section>
@@ -1260,7 +1270,15 @@ function showInstall(){ $('installBox').hidden=!(installEvt&&$('pushBox').hidden
 
 /* ---------- 들어오기 ---------- */
 function hideAll(){ ['pinBox','composer','doneBox','sonBar','listSec','news','installBox','pushBox','setBtn'].forEach(function(id){ $(id).hidden=true; }); }
-function showPin(msg){ hideAll(); $('pinBox').hidden=false; $('pinInput').value=''; toast('pinToast',msg||'',msg?'err':''); }
+var picked='';
+/* 이름을 먼저 누르면 비밀번호 칸이 나옴 */
+function pickWho(name){
+  picked=name; if(name) store('pick',name);
+  $('whoPick').querySelectorAll('button').forEach(function(b){ b.setAttribute('aria-pressed',String(b.getAttribute('data-who')===name)); });
+  $('pinInput').hidden=$('pinBtn').hidden=!name;
+  $('pinHint').textContent=name?'비밀번호 네 자리를 넣어 주세요':'누구세요? 눌러 주세요';
+}
+function showPin(msg){ hideAll(); $('pinBox').hidden=false; $('pinInput').value=''; pickWho(load('pick')||''); toast('pinToast',msg||'',msg?'err':''); }
 function logout(msg){
   if(live) live.stop(); visit++; loading=null;
   if(pin) turnOff(); store('pushNo');
@@ -1326,7 +1344,7 @@ function tryPin(){
   var v=$('pinInput').value.trim(), b=$('pinBtn'); if(!v||b.disabled) return;
   b.disabled=true; b.textContent='펼치는 중…'; toast('pinToast','');
   var end=function(){ b.disabled=false; b.textContent='일기장 펼치기'; };
-  call('login',[v]).then(function(r){
+  call('login',[v,picked]).then(function(r){
     end(); if(!r||!r.ok){ toast('pinToast','비밀번호가 맞지 않아요.','err'); $('pinInput').value=''; $('pinInput').focus(); return; }
     pin=r.token; ME=r.who; store('pin',pin); store('who',ME); $('pinInput').blur(); $('pinInput').value=''; fetchAll().catch(function(){});
     openBook(start);
@@ -1340,7 +1358,7 @@ function leaveKakao(){
   var d=el('div','install'); d.id='installBox'; d.hidden=true; n.after(d); go();
 }
 
-/* ---------- 시작: 모두 같은 링크 → 각자 비밀번호 (비밀번호로 누구인지 알아봄) ---------- */
+/* ---------- 시작: 모두 같은 링크 → 이름 고르고 가족 비밀번호 ---------- */
 (function(){
   dressUp();
   $('setBtn').onclick=openSettings;
@@ -1350,6 +1368,7 @@ function leaveKakao(){
   document.addEventListener('keydown',function(ev){ if(ev.key==='Escape'&&!$('scrim').hidden) closePanel(); });
   $('installGo').onclick=function(){ if(!installEvt) return; installEvt.prompt(); installEvt.userChoice.then(function(){ installEvt=null; $('installBox').hidden=true; }); };
   $('installNo').onclick=function(){ store('instNo','1'); $('installBox').hidden=true; };
+  $('whoPick').querySelectorAll('button').forEach(function(b){ b.onclick=function(){ pickWho(b.getAttribute('data-who')); toast('pinToast',''); $('pinInput').focus(); }; });
   $('pinBtn').onclick=tryPin; $('pinInput').onkeydown=function(ev){ if(ev.key==='Enter') tryPin(); };
   leaveKakao();
   var saved=load('pin');
