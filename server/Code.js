@@ -86,10 +86,10 @@ function doGet(e) {
 /** 외부에 올린 화면(웹에서 바로 녹음)이 부르는 저장 창구 */
 const API_FNS = { getRecent: getRecent, getAllForFamily: getAllForFamily, saveEntry: saveEntry, deleteEntry: deleteEntry,
                   login: login, getAudio: getAudio, getPhoto: getPhoto, getReplyAudio: getReplyAudio,
-                  markRead: markRead, markHeard: markHeard, react: react, reply: reply, deleteReply: deleteReply,
+                  markRead: markRead, markHeard: markHeard, react: react, reply: reply, deleteReply: deleteReply, sayHi: sayHi,
                   ask: ask, getQuestions: getQuestions, dismissQuestion: dismissQuestion };
 // 함수 안에서 비밀번호로 누구인지 직접 확인하는 것들
-const FAMILY_FNS = ['login', 'getAllForFamily', 'markRead', 'markHeard', 'react', 'reply', 'deleteReply', 'getReplyAudio', 'ask', 'getQuestions'];
+const FAMILY_FNS = ['login', 'getAllForFamily', 'markRead', 'markHeard', 'react', 'reply', 'deleteReply', 'getReplyAudio', 'sayHi', 'ask', 'getQuestions'];
 function doPost(e) {
   let out;
   try {
@@ -155,7 +155,7 @@ function readAll_() {
   const rows = sh.getRange(2, 1, last - 1, HEADERS.length).getDisplayValues();
   const social = readSocial_();
   return rows
-    .filter(r => r[0] && (r[4] || r[7] || r[8]))
+    .filter(r => r[0] && (r[3] || r[4] || r[7] || r[8]))   // 기분만 남긴 날도 한 장
     .map(r => ({ id: r[0], date: r[1], weather: r[2], mood: r[3], text: r[4],
                  createdAt: r[5], editedAt: r[6], hasAudio: !!r[7], hasPhoto: !!r[8] }))
     .map(e => Object.assign(e, social.byId[e.id] || { reads: {}, heard: {}, reacts: {}, replies: [] },
@@ -169,10 +169,38 @@ function getRecent() {
 }
 
 /** 가족 화면: 비밀번호가 맞을 때만 전체 */
-function getAllForFamily(pin) {
+function getAllForFamily(pin, visit) {
   const who = whoOf_(pin);
   if (!who) return { ok: false };
-  return { ok: true, who: who, entries: readAll_() };
+  if (visit && SONS.indexOf(who) >= 0) markVisit_(who);
+  const r = { ok: true, who: who, entries: readAll_(), his: readHis_() };
+  if (who === MOM) r.visits = visits_();   // '다녀갔어요'는 엄마 화면에만
+  return r;
+}
+
+/** 아들이 일기장을 연 마지막 시각 (엄마 화면의 '다녀갔어요') */
+function visits_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('VISITS') || '{}') || {}; } catch (e) { return {}; } }
+function markVisit_(who) {
+  try { const v = visits_(); v[who] = now_(); PropertiesService.getScriptProperties().setProperty('VISITS', JSON.stringify(v)); } catch (e) {}
+}
+
+/** 아들이 한 번 눌러 보내는 오늘의 안부. 정해 둔 문장만 (하루 한 개, 다시 누르면 바뀜) */
+const HIS = ['밥 잘 먹었어요 🍚', '일 잘 하고 있어요 💪', '잘 지내요 👍', '오늘은 좀 피곤해요 😴'];
+function readHis_() {
+  const from = Utilities.formatDate(new Date(Date.now() - 7 * 86400000), TZ, 'yyyy-MM-dd');
+  return socialRows_(socialSheet_()).filter(r => r[3] === 'hi' && r[1].slice(2) >= from).map(r => ({ who: r[2], date: r[1].slice(2), text: r[4], time: r[0] }));
+}
+function sayHi(pin, who, text) {
+  checkFamily_(pin, who);
+  if (HIS.indexOf(String(text)) < 0) throw new Error('보낼 수 없는 안부예요');
+  const t = now_(), key = 'h-' + t.slice(0, 10);
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const sh = socialSheet_(), i = socialRows_(sh).findIndex(r => r[1] === key && r[2] === who && r[3] === 'hi');
+    if (i >= 0) sh.getRange(i + 2, 1, 1, SOCIAL_HEADERS.length).setValues([[t, key, who, 'hi', plain_(text)]]);
+    else sh.appendRow([t, key, who, 'hi', plain_(text)]);
+  } finally { lock.releaseLock(); }
+  return { who: who, date: t.slice(0, 10), text: text, time: t };
 }
 
 /** 재생용 녹음 불러오기. 가족은 비밀번호, 엄마 화면은 최근 일기만 */
@@ -243,7 +271,7 @@ function saveEntry(entry) {
       if (row) {
         let fileId = sh.getRange(row, 8).getDisplayValue();
         let photoId = sh.getRange(row, 9).getDisplayValue();
-        if (!text && !(hasNewAudio || (fileId && !entry.removeAudio)) && !(hasNewPhoto || (photoId && !entry.removePhoto)))
+        if (!text && !mood && !(hasNewAudio || (fileId && !entry.removeAudio)) && !(hasNewPhoto || (photoId && !entry.removePhoto)))
           throw new Error('글·목소리·사진 중 하나는 있어야 해요');
         // 새 파일을 먼저 저장하고, 시트까지 고친 다음에 옛 파일을 휴지통으로 (중간에 실패해도 옛 목소리·사진이 남게)
         const oldFile = fileId, oldPhoto = photoId;
@@ -257,7 +285,8 @@ function saveEntry(entry) {
         return { id: entry.id };
       }
     }
-    if (!text && !hasNewAudio && !hasNewPhoto) throw new Error('글·목소리·사진 중 하나는 있어야 해요');
+    // 기분만 눌러서 남기는 것도 됨 (말하기 귀찮은 날)
+    if (!text && !mood && !hasNewAudio && !hasNewPhoto) throw new Error('글·목소리·사진·기분 중 하나는 있어야 해요');
     const fileId = hasNewAudio ? saveAudio_(entry.audio, date, id) : '';
     const photoId = hasNewPhoto ? savePhoto_(entry.photo, date, id) : '';
     sh.appendRow([id, date, weather, mood, plain_(text), now_(), '', fileId, photoId]);
@@ -321,7 +350,7 @@ function readSocial_() {
   rows.forEach(r => {
     const [time, id, who, kind, val] = r;
     if (!id) return;
-    if (kind === 'ask' || kind === 'dismiss') return;
+    if (kind === 'ask' || kind === 'dismiss' || kind === 'hi') return;
     if (kind === 'answer') { if (asks[id] && val) answerOf[val] = asks[id]; return; }
     const o = byId[id] || (byId[id] = { reads: {}, heard: {}, reacts: {}, replies: [] });
     if (kind === 'read') o.reads[who] = time;
