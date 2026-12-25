@@ -30,13 +30,13 @@
   --leaf-soft:#E6F0E2;
   --danger:#B24A36;
   --peach-ink:#B5522F;    /* 살구색 글씨 (작은 글씨도 읽히게 진하게) */
-  --mic:#D9694A;          /* 녹음 버튼 */
+  --mic:#CF4530;          /* 녹음 버튼 */
   --f-hand:"Gaegu","Nanum Pen Script","Apple SD Gothic Neo",cursive;
   --f-ui:"Gowun Dodum","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
 }
 @media (prefers-color-scheme:dark){:root{
   --paper:#2A221C; --page:#352B23; --ink:#F2E4D3; --muted:#B9A592; --line:#4A3D32;
-  --peach:#F0A188; --peach-soft:#4A3229; --butter:#6B5A2E; --leaf:#9DC498; --leaf-soft:#2C3A2A; --danger:#EE8C78; --peach-ink:#F4B39D; --mic:#C95F42; color-scheme:dark}}
+  --peach:#F0A188; --peach-soft:#4A3229; --butter:#6B5A2E; --leaf:#9DC498; --leaf-soft:#2C3A2A; --danger:#EE8C78; --peach-ink:#F4B39D; --mic:#C2412E; color-scheme:dark}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0}
@@ -400,47 +400,78 @@ textarea:focus,textarea:focus-visible{background-color:transparent;border-color:
 .toast.ok{color:var(--ink)}
 
 #composer #toast:empty{min-height:0;margin-top:-16px}
+
+/* ==== 어디를 누르는지 보이게: 빨강은 '지금 누를 것' 하나에만, 나머지는 테두리 있는 버튼 ==== */
+:root{--edge:#C9B59C}@media (prefers-color-scheme:dark){:root{--edge:#75634F}}
+.small,.btn.ghost,.son-bar button,.hi-list button,.seg button,.quick button{border:1.5px solid var(--edge);color:var(--ink)}
+.small{font-size:1.02rem;min-height:48px;padding:6px 18px}
+.cue{margin:0;font-size:1.2rem;font-weight:700;line-height:1.4;text-wrap:balance}
+.prompt-row{gap:8px}.prompt-row .prompt{font-size:1.65rem}
+.mic-big{width:172px;height:172px}.mic-big svg{width:58px;height:58px}.mic-big span{font-size:1.7rem}
+.rec-panel{width:100%}.rec-ring{width:132px;height:132px}
+.rec-label{color:var(--mic);font-weight:700}
+.stop{width:100%;justify-content:center;min-height:72px;font-size:1.8rem;border-radius:18px}
+.mini-rec .stop{width:auto;flex:1}
+.clip{align-items:center}.clip-title{font-size:1.6rem;line-height:1.3}
+.save-bar{margin:0 -8px}.save-bar .btn{min-height:72px;font-size:1.9rem;border-radius:18px}
+.save-bar .btn.ghost{min-height:52px;font-size:1.05rem}
+.clip-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:8px}.clip-actions .small{padding:6px 4px}
+.mode-btn{align-self:center}
+#composer.mood-only #saveBar{order:8}#composer.mood-only #toast{order:9}
+.mood-hint{color:var(--ink)}
+.chip{border-color:var(--line)}
+.done-row .btn,.done-row .small{flex:1 1 100%;border-radius:16px;min-height:56px;font-size:1.1rem}
+.fix{min-height:40px;padding:2px 14px;font-size:.95rem}
+.play{background:var(--paper);border:1.5px solid var(--edge)}.play .pbtn{background:var(--ink);color:var(--page)}
+.new-badge{background:var(--ink);color:var(--page)}
+.voice-reply{width:100%;height:auto;min-height:52px;border:1.5px solid var(--edge);border-radius:14px;color:var(--ink);font-size:1.05rem;gap:8px}
+.act .go{border:1.5px solid var(--edge);border-radius:999px;font-weight:400;padding:0 16px}
+.guide li::before{background:var(--ink);color:var(--page)}
+@media (prefers-reduced-motion:no-preference){#micBtn,#saveBtn:not(:disabled),#stopBtn{animation:here 2.2s ease-in-out infinite}@keyframes here{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--mic) 45%,transparent)}55%{box-shadow:0 0 0 14px transparent}}}
+#composer.mood-only #saveBar .btn{font-size:1.5rem}
+.chip span,.chip{letter-spacing:-.04em}
+.mini-rec{flex-wrap:wrap}.mini-rec .stop{flex:1 1 100%;order:3;min-height:60px;font-size:1.4rem;white-space:nowrap}
+.mini-rec>*{white-space:nowrap}
+#moodChips{display:grid;grid-template-columns:1fr 1.4fr 1fr 1fr 1fr;gap:5px}#moodChips .chip{padding:4px 0}
 </style>
 </head>
 <body>
 <div class="wrap" id="app" data-mode="mom">
   <header>
     <h1>엄마의 일기장</h1>
-    <button type="button" class="icon-btn" id="setBtn" aria-label="설정" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+    <button type="button" class="small" id="setBtn" hidden>설정</button>
   </header>
 
   <div class="news" id="news" hidden role="status"></div>
   <div class="son-bar" id="sonBar" hidden></div>
 
   <!-- 엄마: 오늘 남긴 뒤 -->
-  <section class="page done" id="doneBox" hidden aria-label="오늘 일기를 남겼어요"><div class="stamp" aria-hidden="true">💌</div><p class="sec-title" id="doneTitle">오늘 하루, 잘 담았어요</p><p class="done-sub" id="doneSub"></p><div class="done-row"><button type="button" class="btn ghost" id="doneMore">하나 더 남기기</button><button type="button" class="small" id="doneSee">남긴 일기 보기</button></div></section>
+  <section class="page done" id="doneBox" hidden aria-label="오늘 일기를 남겼어요"><div class="stamp" aria-hidden="true">💌</div><p class="sec-title" id="doneTitle">저장됐어요</p><p class="done-sub" id="doneSub"></p><div class="done-row"><button type="button" class="btn ghost" id="doneMore">하나 더 남기기</button><button type="button" class="small" id="doneSee">저장한 일기 보기</button></div></section>
 
   <!-- 엄마: 쓰기 -->
   <section class="page" id="composer" hidden aria-label="일기 남기기">
     <p class="today"><span id="dayMeta"></span><span id="dayToday"></span></p>
-    <div class="prompt-row"><div><small id="promptBy" hidden></small><p class="prompt" id="prompt">오늘 하루는 어땠어요?</p></div><button type="button" class="link" id="promptNext">다른 질문</button></div>
+    <div class="prompt-row"><div><small id="promptBy" hidden></small><p class="prompt" id="prompt">오늘 하루는 어땠어요?</p></div><button type="button" class="small" id="promptNext" hidden>다음에 답할래요</button></div>
+    <p class="cue" id="cue" role="status"></p>
 
     <div id="panelVoice" role="tabpanel">
     <div class="voice">
       <div id="micArea">
-        <button class="mic-big" id="micBtn" type="button" aria-label="말로 남기기">
+        <button class="mic-big" id="micBtn" type="button" aria-label="녹음하기">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/></svg>
-          <span>말로 남기기</span>
+          <span>녹음하기</span>
         </button>
         <p class="mic-msg" id="micMsg" role="status" hidden></p>
       </div>
       <div class="rec-panel" id="recPanel" hidden>
-        <div class="rec-ring" id="recRing"><div><div class="rec-time" id="recTime">0:00</div><div class="rec-label" id="recLabel">듣고 있어요</div></div></div>
+        <div class="rec-ring" id="recRing"><div><div class="rec-time" id="recTime">0:00</div><div class="rec-label" id="recLabel">녹음 중</div></div></div>
         <p class="rec-hint" id="recHint" role="status" hidden></p>
-        <div class="rec-row"><button class="pause" id="pauseBtn" type="button">잠깐 쉬기</button><button class="stop" id="stopBtn" type="button"><i></i>다 했어요</button></div>
+        <button class="stop" id="stopBtn" type="button"><i></i>녹음 끝내기</button>
+        <button class="small" id="pauseBtn" type="button">잠깐 쉬기</button>
       </div>
       <div class="clip" id="clipPanel" hidden>
-        <div class="clip-title" id="clipTitle">목소리가 담겼어요</div>
-        <audio id="clipAudio" controls preload="metadata"></audio>
-        <div class="clip-actions">
-          <button class="small" id="reRecBtn" type="button">다시 녹음</button>
-          <button class="small" id="dropClipBtn" type="button">목소리 지우기</button>
-        </div>
+        <div class="clip-title" id="clipTitle">녹음됐어요</div>
+        <audio id="clipAudio" preload="metadata" hidden></audio>
       </div>
       <input type="file" id="audioFile" accept="audio/*" hidden>
     </div>
@@ -450,7 +481,15 @@ textarea:focus,textarea:focus-visible{background-color:transparent;border-color:
       <textarea id="bodyInput" aria-label="오늘의 일기" placeholder="생각나는 대로 편하게 적어 주세요. 키보드의 마이크를 눌러 말해도 글로 적혀요."></textarea>
     </div>
 
-    <button type="button" class="link mode-btn" id="modeBtn"></button>
+    <div class="actions save-bar" id="saveBar" hidden>
+      <button class="btn" id="saveBtn" type="button">저장하기</button>
+      <button class="btn ghost" id="cancelBtn" type="button" hidden>고치기 취소</button>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="clip-actions" id="clipBtns" hidden><button class="small" id="playBtn" type="button">▶ 듣기</button><button class="small" id="reRecBtn" type="button">다시 녹음</button><button class="small" id="dropClipBtn" type="button">지우기</button></div>
+
+    <button type="button" class="small mode-btn" id="modeBtn"></button>
+    <button type="button" class="small mode-btn" id="moreOpt" hidden>기분·사진 붙이기</button>
 
     <div class="mood-row" id="moodRow"><p class="mood-hint" id="moodHint">말하기 귀찮은 날엔 기분만 눌러도 돼요</p><div class="chips" id="moodChips"></div></div>
 
@@ -465,11 +504,6 @@ textarea:focus,textarea:focus-visible{background-color:transparent;border-color:
       <label class="date-change">다른 날 일기라면 날짜 바꾸기<input type="date" id="dateInput" aria-label="날짜 바꾸기"></label>
     </div>
 
-    <div class="actions save-bar" id="saveBar" hidden>
-      <button class="btn" id="saveBtn" type="button">아들들한테 보내기</button>
-      <button class="btn ghost" id="cancelBtn" type="button" hidden>고치기 취소</button>
-    </div>
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </section>
 
   <div class="install" id="installBox" hidden><p>홈 화면에 <b>엄마 일기장</b> 아이콘을 만들어 두면 앱처럼 바로 열 수 있어요.</p><div class="row"><button type="button" class="btn" id="installGo">홈 화면에 추가</button><button type="button" class="small" id="installNo">괜찮아요</button></div></div>
@@ -492,7 +526,7 @@ textarea:focus,textarea:focus-visible{background-color:transparent;border-color:
   </div>
 
   <section id="listSec" hidden aria-label="일기 목록">
-    <div class="sec-head"><p class="sec-title" id="listTitle">지난 일기</p><button class="link" id="calBtn" type="button" aria-expanded="false">달력</button></div>
+    <div class="sec-head"><p class="sec-title" id="listTitle">지난 일기</p><button class="small" id="calBtn" type="button" aria-expanded="false">달력 보기</button></div>
     <div class="cal" id="cal" hidden></div>
     <div class="notice" id="feedNotice">엄마의 하루를 펼치는 중이에요…</div>
     <div class="feed" id="feed"></div>
@@ -643,13 +677,17 @@ function toUrl(r,mime){ var bin=atob(r.data), a=new Uint8Array(bin.length); for(
 
 /* ---------- 엄마: 말로 남기기 ---------- */
 function hasContent(){ return !!($('bodyInput').value.trim()||clip||keptAudio||photo||keptPhoto); }
-/* 보낼 것이 생겼을 때만 보내기 버튼을, 말을 남긴 뒤에만 사진·날씨를 보여 줌 (한 번에 하나씩) */
+/* 지금 할 일 한 문장(#cue)과, 지금 누를 버튼 하나만 빨갛게. 저장할 것이 생기면 '저장하기'가 늘 화면 안에 보임 */
+var extraOpen=false;
 function syncBar(){
-  var c=hasContent(), rec=!$('recPanel').hidden, m=!c&&!!sel.mood&&(sel.mood!==moodSent);
-  $('composer').classList.toggle('rec-on',rec);
-  $('extras').hidden=(!c&&!editingId)||rec; $('modeBtn').hidden=!!(clip||keptAudio)&&!$('panelVoice').hidden; $('saveBar').hidden=rec||!(c||m||editingId);
-  $('moodHint').textContent= moodSent&&!c?'오늘 기분은 보냈어요 '+(EMOJI[moodSent]||''):c?'오늘 기분은요?':'기분만 남겨도 돼요';
-  if(!saving) $('saveBtn').textContent= editingId?'고친 일기 저장':m?(EMOJI[sel.mood]||'')+' 기분만 보내기':answering?answering.who+'이한테 답 보내기':'아들들한테 보내기';
+  var c=hasContent(), rec=!$('recPanel').hidden, voice=!$('panelVoice').hidden, has=voice&&!!(clip||keptAudio), m=!c&&!!sel.mood&&(sel.mood!==moodSent), box=$('composer');
+  box.classList.toggle('rec-on',rec); box.classList.toggle('mood-only',!c);
+  $('saveBar').hidden=rec||!(c||m||editingId); $('clipBtns').hidden=rec||!has; $('playBtn').hidden=!clip;
+  $('modeBtn').hidden=rec||has||m; $('moreOpt').hidden=rec||!c||extraOpen;
+  $('moodRow').hidden=rec||(c&&!extraOpen); $('extras').hidden=rec||!extraOpen||(!c&&!editingId);
+  $('cue').textContent= rec?(live&&live.paused&&live.paused()?'쉬는 중이에요':'다 말했으면 아래 버튼을 누르세요'):c?'저장하기를 눌러야 아들들이 봐요':voice?'빨간 버튼을 누르고 말하세요':'아래 칸을 누르고 쓰세요';
+  $('moodHint').textContent= c?'오늘 기분은요?':m?'저장하기를 누르면 끝이에요':moodSent?'오늘 기분은 저장했어요 '+(EMOJI[moodSent]||''):'말 대신 기분만 눌러도 돼요';
+  if(!saving) $('saveBtn').textContent= editingId?'고친 것 저장하기':m?(EMOJI[sel.mood]||'')+' 기분만 저장하기':'저장하기';
 }
 function showVoice(state){ $('micArea').hidden=state!=='idle'; $('recPanel').hidden=state!=='rec'; $('clipPanel').hidden=state!=='clip'; syncBar(); }
 function micMsg(t){ var m=$('micMsg'); m.textContent=t||''; m.hidden=!t; }
@@ -659,7 +697,7 @@ function startRecording(){
   if(live) return;
   stopSounds();
   record({ max:MAX_REC_SEC,
-    start:function(){ micMsg(''); $('recTime').textContent='0:00'; $('recLabel').textContent='듣고 있어요'; $('pauseBtn').textContent='잠깐 쉬기'; $('recHint').hidden=true; showVoice('rec'); },
+    start:function(){ micMsg(''); $('recTime').textContent='0:00'; $('recLabel').textContent='녹음 중'; $('pauseBtn').textContent='잠깐 쉬기'; $('recHint').hidden=true; showVoice('rec'); },
     tick:function(s,lv,quiet){ $('recTime').textContent=mmss(s); $('recRing').style.setProperty('--lv',Math.min(1,lv*2.2).toFixed(2));
       var left=MAX_REC_SEC-s, h=quiet?'소리가 잘 안 들려요. 폰에 조금 더 가까이 말해 주세요.':left<60?'1분 안에 마무리해 주세요. 더 하고 싶은 말은 저장하고 한 번 더 남기면 돼요.':'';
       if($('recHint').textContent!==h){ $('recHint').textContent=h; $('recHint').hidden=!h; } },
@@ -672,11 +710,9 @@ function setClip(c,restored){
   if(c.blob.size>25*1024*1024){ toast('toast','너무 길어요. 10분 안으로 다시 해 주세요.','err'); showVoice('idle'); return; }
   clip={blob:c.blob,mime:c.mime||c.blob.type||'audio/mp4',name:c.name||'voice.m4a',sec:c.sec||0}; removeAudio=false;
   var a=$('clipAudio'); try{ if(a.src) URL.revokeObjectURL(a.src); }catch(e){}
-  fixDuration(a); a.src=URL.createObjectURL(clip.blob); a.hidden=false;
+  fixDuration(a); a.src=URL.createObjectURL(clip.blob);
   var len=clip.sec?' ('+mmss(clip.sec)+')':'';
-  $('clipTitle').textContent= restored===true ? '아직 보내지 않은 목소리가 있어요'+len+'. 들어 보고 보내 주세요.'
-    : c.cut ? '녹음이 중간에 멈췄어요'+(clip.sec?' ('+mmss(clip.sec)+'까지 담김)':'')+'. 들어 보고 보내거나 다시 녹음해 주세요.'
-    : '목소리가 담겼어요'+len+'. 들어 보고 보내 주세요.';
+  $('clipTitle').textContent= restored===true?'저장 안 한 녹음이 있어요'+len : c.cut?'녹음이 중간에 멈췄어요'+(clip.sec?' ('+mmss(clip.sec)+'까지)':'') : '✓ 녹음됐어요'+len;
   showVoice('clip'); if(restored!==true) keepMedia();
 }
 function dropClip(){
@@ -696,7 +732,7 @@ function chips(boxId,list,key){
 }
 function refreshChips(){ chips('weatherChips',WEATHER,'weather'); chips('moodChips',MOOD,'mood'); syncBar(); }
 function setMode(m,focus){
-  var v=m!=='text'; $('panelVoice').hidden=!v; $('panelText').hidden=v; $('modeBtn').textContent=v?'글로 쓸래요':'말로 할래요'; store('mode',v?'voice':'text');
+  var v=m!=='text'; $('panelVoice').hidden=!v; $('panelText').hidden=v; $('modeBtn').textContent=v?'✏️ 글로 쓰기':'🎤 말로 녹음하기'; store('mode',v?'voice':'text');
   if(!v&&focus) $('bodyInput').focus();
 }
 function setDateLabel(){
@@ -718,7 +754,7 @@ function restoreDraft(){
   }).then(function(){ if(hasDraft()&&d&&d.d&&d.d<todayStr()&&!editingId){ $('dateInput').value=d.d; dateTouched=true; } setDateLabel(); syncBar(); showDay(); });
 }
 function resetComposer(){
-  setPhoto(null); keptPhoto=false; editingId=null; keptAudio=false; clip=null; dropClip(); removeAudio=false; removePhoto=false;
+  extraOpen=false; setPhoto(null); keptPhoto=false; editingId=null; keptAudio=false; clip=null; dropClip(); removeAudio=false; removePhoto=false;
   $('bodyInput').value=''; sel={weather:null,mood:null}; dateTouched=false; $('dateInput').value=todayStr(); newEntryId=newId();
   $('cancelBtn').hidden=true; $('photoBtn').textContent='📷 사진 한 장 붙이기'; refreshChips(); setDateLabel(); micMsg('');
 }
@@ -726,10 +762,10 @@ function save(auto){
   if(saving) return;
   var moodOnly=!hasContent()&&!!sel.mood;
   var text=$('bodyInput').value.trim();
-  if(live){ toast('toast','먼저 "다 했어요"를 눌러 주세요.','err'); return; }
-  if(!hasContent()&&!moodOnly){ toast('toast', $('panelVoice').hidden?'일기 내용을 적어 주세요.':'먼저 동그란 버튼을 눌러 목소리를 남겨 주세요.','err'); return; }
+  if(live){ toast('toast','먼저 "녹음 끝내기"를 눌러 주세요.','err'); return; }
+  if(!hasContent()&&!moodOnly){ toast('toast', $('panelVoice').hidden?'일기 내용을 적어 주세요.':'먼저 녹음하기를 눌러 주세요.','err'); return; }
   var b=$('saveBtn'), wasEdit=!!editingId, id=editingId||newEntryId, ans=moodOnly?null:answering, hadVoice=!!(clip||keptAudio);
-  saving=true; b.disabled=true; b.textContent= clip?'목소리 담는 중…':photo?'사진 담는 중…':'보내는 중…'; toast('toast','');
+  saving=true; b.disabled=true; b.textContent='저장하는 중…'; toast('toast','');
   var body={ id:id, isNew:!wasEdit, date:$('dateInput').value||todayStr(), weather:sel.weather, mood:sel.mood, text:text, removeAudio:removeAudio, removePhoto:removePhoto };
   if(photo) body.photo={data:photo.data,mime:'image/jpeg'};
   if(ans) body.answer=ans.id;
@@ -746,7 +782,7 @@ function save(auto){
       else{   /* 서버 목록을 기다리지 않고 바로 '잘 담았어요'를 보여 줌 */
         wantMore=false; if(body.date===todayStr()){ var old=find(id); if(old){ old.text=text; old.mood=mood; old.weather=body.weather||''; old.hasAudio=!!body.audio; old.hasPhoto=!!body.photo; } else entries.unshift({id:id,date:body.date,mood:mood,weather:body.weather||'',text:text,hasAudio:!!body.audio,hasPhoto:!!body.photo,createdAt:'',editedAt:'',local:1}); }
         $('doneSub').textContent=''; showDay(true);
-        if($('doneBox').hidden) toast('toast',moodOnly?'오늘 기분을 보냈어요.':'잘 담아 두었어요.','ok'); else goTo($('doneBox'),'center');
+        if($('doneBox').hidden) toast('toast','저장됐어요.','ok'); else goTo($('doneBox'),'center');
       }
       loading=null; loadList(true);
       if(!wasEdit){ var how=hadVoice?'목소리로 ':'';
@@ -754,10 +790,10 @@ function save(auto){
           ans?(ans.who+'이가 물어본 거에 엄마가 '+how+'답했어요 💌 "'+ans.text+'"'):moodOnly?'엄마가 오늘 기분을 남겼어요 '+(EMOJI[mood]||'💌'):('엄마가 오늘 하루를 '+how+'남겼어요 💌 열어 보고 한마디 해 줘요')); }
     },function(e){
       saving=false; b.disabled=false; syncBar();
-      if(e.server){ if(denied(e)) return; toast('toast','보내지 못했어요. '+e.message,'err'); return; }
+      if(e.server){ if(denied(e)) return; toast('toast','저장이 안 됐어요. '+e.message,'err'); return; }
       if(wasEdit){ toast('toast','저장이 안 됐어요. 인터넷을 확인하고 다시 눌러 주세요.','err'); return; }
       store('pending','1');
-      toast('toast','인터넷이 잘 안 돼요. 폰에 잘 보관해 뒀고, 연결되면 저절로 보낼게요.','');
+      toast('toast','인터넷이 잘 안 돼요. 폰에 잘 보관해 뒀고, 연결되면 저절로 저장할게요.','');
     });
 }
 /* 인터넷이 돌아오거나 앱을 다시 열면, 못 보낸 일기를 다시 보냄 (id가 같아서 두 번 저장되지 않음) */
@@ -773,7 +809,7 @@ function showDay(pop){
   if(m&&!full&&!busy&&!dateTouched&&newEntryId!==m.id){ newEntryId=m.id; sel={weather:m.weather||null,mood:m.mood||null}; refreshChips(); }
   var done=!!full&&!busy;
   var q=openQ(); if(!done&&!editingId&&!answering&&!hasContent()&&!live&&q){ answering=q; showPrompt(); }
-  $('doneMore').textContent=q?q.who+'이 질문에 답하기':'하나 더 남기기';
+  $('doneMore').textContent=q?q.who+'이 질문에 답하기':'하나 더 녹음하기';
   $('doneBox').hidden=!done; $('composer').hidden=done; $('doneBox').classList.toggle('pop',!!pop);
   if(done){ $('doneSee').onclick=function(){ openEntry(full.id); };
     var r=SONS.filter(function(n){ return (full.reads||{})[n]||(full.heard||{})[n]; });
@@ -787,9 +823,9 @@ function startEdit(e){
   resetComposer(); editingId=e.id; setAnswering(null);
   $('bodyInput').value=e.text||''; sel={weather:e.weather||null,mood:e.mood||null};
   $('dateInput').value=e.date; dateTouched=true; setDateLabel(); refreshChips();
-  keptAudio=!!e.hasAudio; keptPhoto=!!e.hasPhoto;
+  keptAudio=!!e.hasAudio; keptPhoto=!!e.hasPhoto; extraOpen=keptPhoto||isMoodOnly(e);
   if(keptPhoto){ $('photoPrev').hidden=false; $('photoTxt').textContent='저장된 사진이 있어요. 새로 붙이면 바뀌어요.'; $('photoImg').removeAttribute('src'); fetchPhoto(e.id,function(u){ if(editingId===e.id&&keptPhoto&&u) $('photoImg').src=u; }); }
-  if(keptAudio){ $('clipTitle').textContent='저장된 목소리가 있어요. 다시 녹음하면 바뀌어요.'; $('clipAudio').hidden=true; showVoice('clip'); }
+  if(keptAudio){ $('clipTitle').textContent='저장된 녹음이 있어요'; showVoice('clip'); }
   $('cancelBtn').hidden=false; syncBar();
   setMode(e.text&&!e.hasAudio?'text':'voice'); showDay(); goTo($('composer'));
 }
@@ -871,7 +907,7 @@ function buildCard(e,p){
   var head=el('div','ehead'); head.appendChild(el('b',null,p.d+'일 '+p.w+'요일'));
   if(fresh[e.id]) head.appendChild(el('span','new-badge','새 편지'));
   var right=el('span','e-right'), st=el('span','e-st'), tags=[e.weather,e.mood].filter(Boolean); st.setAttribute('role','img'); st.setAttribute('aria-label',tags.join(', ')); tags.forEach(function(t){ st.appendChild(el('span',null,EMOJI[t]||'')); }); if(tags.length) right.appendChild(st);
-  if(MODE==='mom'){ var d=btn('dots','⋯',function(){ entryMenu(find(e.id)||e,p); }); d.setAttribute('aria-label',p.m+'월 '+p.d+'일 일기 고치기·지우기'); right.appendChild(d); }
+  if(MODE==='mom'){ var d=btn('small fix','고치기',function(){ entryMenu(find(e.id)||e,p); }); d.setAttribute('aria-label',p.m+'월 '+p.d+'일 일기 고치기·지우기'); right.appendChild(d); }
   head.appendChild(right); card.appendChild(head);
   if(e.question) card.appendChild(el('div','qquote',e.question.who+': '+e.question.text));
   if(e.hasPhoto){ var ph=el('div','photo','사진 불러오는 중…'); ph.setAttribute('data-pid',e.id); ph.setAttribute('data-v',e.editedAt||''); card.appendChild(ph); }
@@ -949,18 +985,18 @@ function voiceReplyBtn(id,mom){
     stopSounds();
     var box=el('div','mini-rec'), t=el('span','t','0:00'), back=function(){ box.replaceWith(voiceReplyBtn(id,mom)); }, gone=false;
     record({ max:MAX_REPLY_SEC,
-      start:function(ctl){ box.appendChild(t); box.appendChild(btn('small','그만두기',function(){ gone=true; ctl.stop(); back(); })); var s=btn('stop',null,function(){ ctl.stop(); }); s.innerHTML='<i></i>다 했어요'; s.style.fontSize='1.2rem'; s.style.minHeight='48px'; s.style.padding='4px 20px'; box.appendChild(s); b.replaceWith(box); },
-      tick:function(s){ t.textContent='듣고 있어요 '+mmss(s); },
+      start:function(ctl){ box.appendChild(t); box.appendChild(btn('small','그만두기',function(){ gone=true; ctl.stop(); back(); })); var s=btn('stop',null,function(){ ctl.stop(); }); s.innerHTML='<i></i>녹음 끝내기'; s.style.fontSize='1.2rem'; s.style.minHeight='48px'; s.style.padding='4px 20px'; box.appendChild(s); b.replaceWith(box); },
+      tick:function(s){ t.textContent='녹음 중 '+mmss(s); },
       done:function(c){
         if(gone) return; if(!c.blob.size){ back(); snack('소리가 담기지 않았어요.'); return; }
         box.innerHTML=''; var a=document.createElement('audio'); a.controls=true; fixDuration(a); a.src=URL.createObjectURL(c.blob); box.appendChild(a);
         box.appendChild(btn('small','지우기',back));
-        var go=btn('btn','목소리 보내기',function(){ go.disabled=true; go.textContent='보내는 중…';
-          b64(c.blob).then(function(d){ return sendReply(id,'',{data:d,mime:c.mime,name:c.name}); }).then(function(ok){ if(ok){ back(); delete talkSet[id]; render(); } else { go.disabled=false; go.textContent='목소리 보내기'; } }); });
+        var go=btn('btn','보내기',function(){ go.disabled=true; go.textContent='보내는 중…';
+          b64(c.blob).then(function(d){ return sendReply(id,'',{data:d,mime:c.mime,name:c.name}); }).then(function(ok){ if(ok){ back(); delete talkSet[id]; render(); } else { go.disabled=false; go.textContent='보내기'; } }); });
         go.style.fontSize='1.3rem'; go.style.minHeight='48px'; box.appendChild(go);
       } }).catch(function(er){ if(er.message!=='busy') snack(micError(er),7000); });
   });
-  b.innerHTML=MIC; b.setAttribute('aria-label','목소리로 답하기'); return b;
+  b.innerHTML=MIC; b.appendChild(document.createTextNode('녹음해서 답장하기')); return b;
 }
 function sendReact(id,emoji){
   var e=find(id); if(!e) return; var prev=e.reacts[ME], off=!!(prev&&prev.emoji===emoji);
@@ -1131,8 +1167,8 @@ function renderPush(){
 /* 엄마가 처음 열었을 때 한 번, 그 뒤로는 설정에서 */
 function openGuide(){ store('guide','1'); openPanel(function(p){
   p.appendChild(el('h2',null,'이렇게 하면 돼요')); var o=el('ol','guide');
-  ['빨간 동그라미를 누르고 편하게 말해요','끝나면 "다 했어요"를 눌러요','"아들들한테 보내기"를 누르면 끝이에요'].forEach(function(t){ o.appendChild(el('li',null,t)); }); p.appendChild(o);
-  p.appendChild(el('p',null,'보낸 뒤에도 고치거나 지울 수 있어요.'));
+  ['"녹음하기"를 누르고 말해요','다 말하면 "녹음 끝내기"를 눌러요','"저장하기"를 누르면 끝이에요'].forEach(function(t){ o.appendChild(el('li',null,t)); }); p.appendChild(o);
+  p.appendChild(el('p',null,'지금 누를 버튼은 늘 빨간색이에요.'));
   p.appendChild(btn('btn','알겠어요',closePanel)); }); }
 function openSettings(){ openPanel(function p1(p){
   p.appendChild(el('h2',null,'나는 '+ME));
@@ -1158,18 +1194,18 @@ function openQ(){ return questions.filter(function(q){ return !q.answer&&!q.dism
 var promptIdx=0;
 function showPrompt(){
   $('promptBy').hidden=!answering; $('promptBy').textContent=answering?answering.who+'이가 물었어요':'';
-  $('prompt').textContent=answering?answering.text:PROMPTS[promptIdx%PROMPTS.length]; $('promptNext').textContent=answering?'다음에 답할래요':'다른 질문';
+  $('prompt').textContent=answering?answering.text:PROMPTS[promptIdx%PROMPTS.length]; $('promptNext').hidden=!answering;
 }
 function setAnswering(q){ answering=q||null; if(MODE==='mom'){ showPrompt(); showDay(); } }
 function nextPrompt(){
-  if(!answering){ promptIdx++; showPrompt(); return; }
+  if(!answering) return;
   var q=answering; q.dismissed=true; call('dismissQuestion',[q.id]).catch(function(e){ if(!denied(e)) q.dismissed=false; }); setAnswering(null); syncBar();
 }
 
 /* ---------- 사진 ---------- */
 function setPhoto(p){
   if(photo&&photo.url) URL.revokeObjectURL(photo.url);
-  photo=p; if(p) removePhoto=false;
+  photo=p; if(p){ removePhoto=false; extraOpen=true; }
   if(p){ $('photoImg').src=p.url; $('photoTxt').textContent='사진이 같이 저장돼요'; $('photoPrev').hidden=false; $('photoBtn').textContent='📷 다른 사진으로 바꾸기'; }
   else { $('photoPrev').hidden=true; $('photoImg').removeAttribute('src'); $('photoBtn').textContent='📷 사진 한 장 붙이기'; }
   syncBar();
@@ -1255,9 +1291,11 @@ function initMom(){
   var d=readDraft(); setMode(d&&d.t?'text':(load('mode')||'voice'));
   $('promptNext').onclick=nextPrompt;
   $('micBtn').onclick=startRecording; $('stopBtn').onclick=function(){ if(live) live.stop(); };
-  $('pauseBtn').onclick=function(){ if(!live||!live.pause) return; if(live.paused()){ live.resume(); this.textContent='잠깐 쉬기'; $('recLabel').textContent='듣고 있어요'; } else { live.pause(); this.textContent='이어서 말하기'; $('recLabel').textContent='쉬는 중'; $('recRing').style.setProperty('--lv',0); } };
-  $('reRecBtn').onclick=function(){ var go=function(){ dropClip(); startRecording(); }; if(clip&&clip.sec>20) confirmBox('다시 녹음할까요?','지금 담긴 목소리는 지워져요.','네, 다시 할래요',go); else go(); };
-  $('dropClipBtn').onclick=function(){ confirmBox('담긴 목소리를 지울까요?','','네, 지울래요',function(){ dropClip(); keepMedia(); }); };
+  $('pauseBtn').onclick=function(){ if(!live||!live.pause) return; if(live.paused()){ live.resume(); this.textContent='잠깐 쉬기'; $('recLabel').textContent='녹음 중'; } else { live.pause(); this.textContent='이어서 녹음하기'; $('recLabel').textContent='쉬는 중'; $('recRing').style.setProperty('--lv',0); } syncBar(); };
+  $('moreOpt').onclick=function(){ extraOpen=true; syncBar(); };
+  (function(a,b){ b.onclick=function(){ if(a.paused) a.play().catch(function(){}); else a.pause(); }; ['play','pause','ended'].forEach(function(t){ a.addEventListener(t,function(){ b.textContent=a.paused||a.ended?'▶ 듣기':'■ 멈춤'; }); }); })($('clipAudio'),$('playBtn'));
+  $('reRecBtn').onclick=function(){ var go=function(){ dropClip(); startRecording(); }; if(clip&&clip.sec>20) confirmBox('다시 녹음할까요?','지금 녹음은 지워져요.','네, 다시 할래요',go); else go(); };
+  $('dropClipBtn').onclick=function(){ confirmBox('이 녹음을 지울까요?','','네, 지울래요',function(){ dropClip(); keepMedia(); }); };
   $('audioFile').onchange=function(){ var f=this.files&&this.files[0]; if(f) setClip({blob:f,mime:f.type,name:f.name,sec:0}); this.value=''; };
   $('saveBtn').onclick=function(){ save(); }; $('cancelBtn').onclick=function(){ resetComposer(); restoreDraft(); };
   $('photoBtn').onclick=function(){ $('photoFile').click(); };
@@ -1306,7 +1344,7 @@ function leaveKakao(){
 (function(){
   dressUp();
   $('setBtn').onclick=openSettings;
-  $('calBtn').onclick=function(){ var c=$('cal'); c.hidden=!c.hidden; this.setAttribute('aria-expanded',String(!c.hidden)); this.textContent=c.hidden?'달력':'접기'; calM=null; renderCal(); };
+  $('calBtn').onclick=function(){ var c=$('cal'); c.hidden=!c.hidden; this.setAttribute('aria-expanded',String(!c.hidden)); this.textContent=c.hidden?'달력 보기':'달력 접기'; calM=null; renderCal(); };
   $('moreBtn').onclick=function(){ shown+=PAGE_SIZE; render(); };
   $('scrim').onclick=function(ev){ if(ev.target===this) closePanel(); };
   document.addEventListener('keydown',function(ev){ if(ev.key==='Escape'&&!$('scrim').hidden) closePanel(); });
